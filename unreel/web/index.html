@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unreel: Instagram without the reels feed</title>
+<meta name="description" content="Messages, stories and notifications, without the reels feed. Reels friends send you still open.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23175c4c'/><path d='M8 24 24 8' stroke='white' stroke-width='4' stroke-linecap='round'/></svg>">
+<style>
+:root { color-scheme: light dark; --bg: #f3f6f4; --card: #fff; --text: #14221d; --dim: #50615a; --line: #d3ddd8; --accent: #175c4c; --on: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f1714; --card: #18231f; --text: #e9f1ed; --dim: #a3b5ad; --line: #2c3a34; --accent: #7fd1b9; --on: #0f1714; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 600px; margin: 0 auto; padding: 40px 16px 56px; }
+h1 { font-size: 40px; line-height: 1.1; letter-spacing: -.02em; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 40px 0 8px; }
+p { margin: 0 0 16px; } .dim { color: var(--dim); }
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.button { display: inline-block; background: var(--accent); color: var(--on); padding: 13px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; }
+details, .links { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; }
+summary { padding: 14px 16px; font-weight: 600; cursor: pointer; }
+ol { margin: 0; padding: 0 20px 16px 38px; } li { margin-bottom: 8px; }
+.links { overflow: hidden; }
+.links a { display: block; padding: 14px 16px; color: var(--text); text-decoration: none; font-weight: 600; }
+.links a + a { border-top: 1px solid var(--line); }
+.links span { display: block; font-weight: 400; font-size: 15px; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+<h1>Unreel</h1>
+<p class="dim">Instagram without the reels feed. A reel opens only when you tap it in a chat, one at a time.</p>
+
+<h2>1. Turn on the blocker</h2>
+<p>Do this once per browser. Without it, the links below open normal Instagram, reels included.</p>
+<details name="setup" id="iphone"><summary>iPhone or iPad (Safari)</summary><ol>
+<li>Install the free <b>Userscripts</b> app from the App Store and open it once to choose a folder.</li>
+<li>In Settings, find Safari's Extensions, turn on Userscripts, and allow it on instagram.com.</li>
+<li>In Safari, open the <a href="/unreel.user.js">Unreel script</a>, open the Userscripts extension from the page menu, and tap to install.</li>
+</ol></details>
+<details name="setup" id="android"><summary>Android (Firefox)</summary><ol>
+<li>Install <b>Firefox</b>, then add the <b>Violentmonkey</b> extension from its add-ons menu.</li>
+<li>In Firefox, open the <a href="/unreel.user.js">Unreel script</a> and confirm the install.</li>
+</ol></details>
+<details name="setup" id="computer"><summary>Computer (Chrome, Edge or Firefox)</summary><ol>
+<li>Add the <b>Tampermonkey</b> extension to your browser. In Chrome and Edge, also turn on "Allow user scripts" in the extension's details.</li>
+<li>Open the <a href="/unreel.user.js">Unreel script</a> and confirm the install.</li>
+</ol></details>
+
+<h2>2. Open Instagram</h2>
+<p>You log in on Instagram's own site. This page never sees your password.</p>
+<nav class="links" aria-label="Instagram shortcuts">
+<a href="https://www.instagram.com/direct/inbox/">Messages<span>Chats, and the reels friends send you</span></a>
+<a href="https://www.instagram.com/">Stories and create<span>Watch stories, or post with Instagram's + button</span></a>
+<a href="https://www.instagram.com/notifications/">Notifications<span>Likes, comments and follows</span></a>
+</nav>
+<p class="dim">If your phone opens the Instagram app instead, hold the link and choose to open it in the browser, or remove the app.</p>
+
+<h2>Is it working?</h2>
+<p>Open this link. If you land on your messages or the login page instead of reels, the blocker is on.</p>
+<p><a class="button" href="https://www.instagram.com/reels/">Test the blocker</a></p>
+<p class="dim">Unreel is unofficial and not connected to Instagram or Meta. Instagram may restrict tools like this, and changes to its site can break the blocking.</p>
+</main>
+<script>
+var ua = navigator.userAgent;
+var id = /iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1) ? 'iphone' : /Android/.test(ua) ? 'android' : 'computer';
+document.getElementById(id).open = true;
+</script>
+</body>
+</html>

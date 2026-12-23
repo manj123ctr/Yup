@@ -20,6 +20,12 @@ Instagram's own page; the app never reads or stores your password.
 
 If Expo Go says the project's SDK version isn't supported, update Expo Go first.
 
+## Web version
+
+`web/` is a static page for Vercel with setup steps, shortcuts and a browser script that applies
+the same blocking on instagram.com. The script is required: Instagram doesn't let other
+websites show it inside themselves. After changing `src/pageScript.js`, run `npm run build:web`.
+
 ## Good to know
 
 - Unofficial. Instagram's official API doesn't offer personal messages or friends' stories,

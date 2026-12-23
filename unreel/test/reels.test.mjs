@@ -1,6 +1,7 @@
 // Runs the real page script in a mobile browser against a stand-in for instagram.com.
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { pageScript } from '../src/pageScript.js';
 import { decideLoad } from '../src/navigation.js';
@@ -140,4 +141,9 @@ test('links leaving Instagram', () => {
   assert.equal(decideLoad('https://l.instagram.com/?u=x'), 'external');
   assert.equal(decideLoad('https://instagram.com.evil.example/'), 'external');
   assert.equal(decideLoad('https://ads.example/', false), 'allow');
+});
+
+test('the published browser script matches the current rules', () => {
+  const file = readFileSync(new URL('../web/unreel.user.js', import.meta.url), 'utf8');
+  assert.ok(file.endsWith(pageScript), 'run: npm run build:web');
 });
