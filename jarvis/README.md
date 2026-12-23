@@ -37,6 +37,32 @@ JARVIS_MODEL=qwen3-vl:8b ./start.sh
 On Windows, run `set JARVIS_MODEL=qwen3-vl:8b` and then `start.bat` in the same Command Prompt. Any Ollama model
 that supports tools works; it needs vision too to see the screen.
 
+## Using PocketPal on a phone
+
+There are two ways, and they do different things.
+
+**Jarvis inside PocketPal.** Free, needs no computer, but it can only talk. See [pocketpal-pal.md](pocketpal-pal.md).
+
+**PocketPal as the brain for Jarvis on the computer.** The model runs on the phone in place of Ollama; Jarvis
+still runs on the computer, and that is what it controls.
+
+1. In PocketPal, load a model and give it a context size of at least 4096 in its settings.
+2. Turn on the local API server, which is part of the paid PocketPal Plus in the App Store and Google Play. Allow
+   other devices on the network, and set a long random API key.
+3. On the computer, on the same Wi-Fi, use the address the app shows (yours will differ):
+
+   ```
+   JARVIS_POCKETPAL=192.168.1.20:8080 JARVIS_POCKETPAL_KEY=your-key ./start.sh
+   ```
+
+   On Windows, in Command Prompt: `set JARVIS_POCKETPAL=192.168.1.20:8080`, `set JARVIS_POCKETPAL_KEY=your-key`,
+   then `start.bat`.
+4. Keep PocketPal open on the phone's screen. An iPhone pauses the server a few seconds after you leave the app.
+
+In this mode Jarvis can't see the screen or click, because PocketPal's server doesn't take pictures. Everything
+else works, though a phone-sized model will get it wrong more often. What you say travels over your Wi-Fi
+unencrypted, so use it at home and not on public Wi-Fi.
+
 ## What it asks first
 
 Reading a file, writing a file, every command, seeing your screen, and using your mouse and keyboard each need
@@ -48,14 +74,15 @@ controlling it.
 
 ## Where your data goes
 
-- Your requests, files and screenshots go only to Ollama on this computer.
+- Your requests, files and screenshots go only to Ollama on this computer, or to your phone if you use PocketPal.
 - The browser turns speech into text, and Chrome sends the audio to Google to do it. While the circle is lit,
   the microphone is on. Typing avoids this.
 - Saved facts are a plain text file, `~/.jarvis/memory.md`. Edit or delete it whenever you like.
 
 ## Settings
 
-Environment variables: `JARVIS_MODEL`, `JARVIS_PORT` (`8765`), `JARVIS_HOME` (`~/.jarvis`), and Ollama's own
+Environment variables: `JARVIS_MODEL`, `JARVIS_PORT` (`8765`), `JARVIS_HOME` (`~/.jarvis`),
+`JARVIS_POCKETPAL`, `JARVIS_POCKETPAL_KEY`, and Ollama's own
 `OLLAMA_HOST` if it runs somewhere else.
 
 ## Tests

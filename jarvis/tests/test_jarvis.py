@@ -12,6 +12,7 @@ import brain as brain_module
 import screen
 import tools
 from brain import Brain
+from pocketpal import PocketPal, PocketPalError, parse
 from server import make_server
 
 
@@ -183,6 +184,81 @@ def test_long_history_is_trimmed_at_a_turn(tmp_path):
         jarvis.messages += [{"role": "user", "content": str(number)}, {"role": "tool", "content": "x" * 7000}]
     jarvis._trim()
     assert jarvis.messages[0] == {"role": "user", "content": "2"}
+
+
+def fake_phone(*replies, key="secret", error=None):
+    """Behaves like PocketPal's documented server, down to refusing what it doesn't support."""
+    requests, replies = [], list(replies)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(body)
+            allowed = {"messages", "stream", "max_tokens", "chat_template_kwargs", "response_format"}
+            fine = (self.path == "/v1/chat/completions" and set(body) <= allowed and all(
+                m["role"] in ("system", "user", "assistant") and isinstance(m["content"], str)
+                for m in body["messages"]))
+            status = 401 if self.headers["Authorization"] != f"Bearer {key}" else 503 if error else 200 if fine else 400
+            self.send_response(status)
+            self.end_headers()
+            if status != 200:
+                return self.wfile.write(json.dumps({"error": {"code": error, "message": "no"}}).encode())
+            for piece in replies.pop(0).split("|"):
+                chunk = {"choices": [{"index": 0, "delta": {"content": piece}}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"127.0.0.1:{server.server_address[1]}", requests
+
+
+def phone_turn(tmp_path, client):
+    events = []
+
+    def publish(event):
+        events.append(event)
+        if event["type"] == "approval":
+            jarvis.answer(event["id"], True)
+
+    jarvis = Brain(publish, client=client, home=tmp_path)
+    jarvis.say("make a file")
+    finish(jarvis)
+    return jarvis, events
+
+
+def test_pocketpal_runs_tools(tmp_path):
+    target = tmp_path / "made"
+    act = json.dumps({"tool": "run_command", "args": {"command": f"touch '{target}'"}})
+    address, requests = fake_phone(act[:9] + "|" + act[9:], '{"tool": "reply", "args": {"text": "Done, sir."}}')
+    jarvis, events = phone_turn(tmp_path, PocketPal(address, "secret"))
+    assert target.exists() and kinds(events).count("approval") == 1
+    assert {"type": "text", "text": "Done, sir."} in events
+    sent = requests[1]["messages"]
+    assert [m["role"] for m in sent] == ["system", "user", "assistant", "user"]
+    assert json.loads(sent[2]["content"])["tool"] == "run_command" and "Exit code 0" in sent[3]["content"]
+    assert "volume_down" in sent[0]["content"] and "- click" not in sent[0]["content"]
+    assert "look_at_screen" not in jarvis.tools
+    assert len(sent[0]["content"]) < 7000
+
+
+def test_pocketpal_problems_are_explained(tmp_path):
+    address, _ = fake_phone(error="no_model")
+    for client, words in ((PocketPal(address, "wrong"), "API key"), (PocketPal(address, "secret"), "no model loaded"),
+                          (PocketPal("127.0.0.1:1"), "can't reach PocketPal")):
+        _, events = phone_turn(tmp_path, client)
+        assert words in next(e["text"] for e in events if e["type"] == "error")
+
+
+def test_pocketpal_parsing():
+    assert parse("Just words.").message.content == "Just words."
+    fenced = parse('```json\n{"tool": "open_app", "args": {"name": "Notes"}}\n```').message.tool_calls[0].function
+    assert (fenced.name, fenced.arguments) == ("open_app", {"name": "Notes"})
+    with pytest.raises(PocketPalError):
+        parse('{"tool": "run_command", "args": {"command": "rm')
 
 
 def test_app_matching():
