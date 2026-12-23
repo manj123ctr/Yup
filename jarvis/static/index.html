@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<style>
+  :root { --bg: #05090d; --panel: #0b141c; --line: #1c3442; --text: #dcecf3; --dim: #84a3b1; --glow: #5fd4f5; --warn: #ffb454; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto auto 1fr auto; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  header, footer, main, #core { width: 100%; max-width: 720px; margin: 0 auto; padding: 12px 20px; }
+  header { display: flex; align-items: center; gap: 8px; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 auto 0 0; }
+  button { font: inherit; font-size: 14px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+  button:hover { border-color: var(--glow); }
+  :focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+  #core { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #mic { width: 148px; height: 148px; padding: 0; border: 0; border-radius: 50%; background: none; }
+  #mic svg { width: 100%; height: 100%; display: block; }
+  .ring { fill: none; stroke: var(--glow); transform-origin: 50% 50%; opacity: .35; transition: opacity .3s; }
+  .heart { fill: var(--glow); opacity: .25; transform-origin: 50% 50%; transition: opacity .3s; }
+  [data-state=listening] .ring, [data-state=awake] .ring { opacity: .75; }
+  [data-state=awake] .heart, [data-state=speaking] .heart { opacity: 1; }
+  [data-state=thinking] .ring { opacity: .9; }
+  [data-state=thinking] .r1 { animation: spin 3s linear infinite; }
+  [data-state=thinking] .r2 { animation: spin 5s linear infinite reverse; }
+  [data-state=speaking] .heart { animation: pulse .7s ease-in-out infinite alternate; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { to { transform: scale(1.25); } }
+  @media (prefers-reduced-motion: reduce) { .ring, .heart { animation: none !important; } }
+  #status { color: var(--dim); min-height: 24px; text-align: center; }
+  main { overflow-y: auto; }
+  main p { margin: 0 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .you { color: var(--dim); }
+  .tool { font: 13px/1.5 ui-monospace, monospace; color: var(--dim); padding-left: 12px; }
+  .error { color: var(--warn); }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; }
+  dialog { width: min(600px, calc(100vw - 32px)); color: var(--text); background: var(--panel); border: 1px solid var(--warn); border-radius: 10px; padding: 20px; }
+  dialog::backdrop { background: rgb(0 0 0 / .65); }
+  dialog h2 { margin: 0 0 12px; font-size: 18px; }
+  dialog pre { margin: 0 0 12px; padding: 12px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border-radius: 6px; font: 14px/1.5 ui-monospace, monospace; }
+  dialog p { margin: 0 0 16px; color: var(--dim); font-size: 14px; }
+  dialog div { display: flex; justify-content: flex-end; gap: 8px; }
+  #yes { background: var(--warn); border-color: var(--warn); color: #221400; }
+</style>
+</head>
+<body data-state="off">
+<header>
+  <h1>Jarvis</h1>
+  <button id="mute" type="button" aria-pressed="false">Mute voice</button>
+  <button id="reset" type="button">New chat</button>
+  <button id="stop" type="button">Stop</button>
+</header>
+<div id="core">
+  <button id="mic" type="button" aria-label="Turn listening on or off">
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="ring r1" cx="100" cy="100" r="90" stroke-width="3" stroke-dasharray="70 18 8 18"/>
+      <circle class="ring r2" cx="100" cy="100" r="72" stroke-width="8" stroke-dasharray="37 8.24"/>
+      <circle class="ring" cx="100" cy="100" r="50" stroke-width="2"/>
+      <circle class="heart" cx="100" cy="100" r="28"/>
+    </svg>
+  </button>
+  <div id="status" role="status"></div>
+</div>
+<main id="log" aria-live="polite"></main>
+<footer>
+  <form id="form">
+    <input id="input" autocomplete="off" aria-label="Message" placeholder="Or type here">
+    <button>Send</button>
+  </form>
+</footer>
+<dialog id="approval">
+  <h2 id="title"></h2>
+  <pre id="detail"></pre>
+  <p>Click, or say "confirm" or "cancel".</p>
+  <div><button id="no" type="button">Cancel</button><button id="yes" type="button">Confirm</button></div>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const token = location.hash.slice(1);
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const FOLLOW_UP_MS = 8000;
+
+let working = false, connected = false, muted = false;
+let micOn = false, micRunning = false, awakeUntil = 0;
+let speaking = 0, speechRun = 0, unspoken = "", replyLine = null;
+let approval = null;
+
+// Showing things
+
+function show() {
+  const awake = Date.now() < awakeUntil;
+  const state = speaking ? "speaking" : working ? "thinking" : awake && micOn ? "awake" : micOn ? "listening" : "off";
+  document.body.dataset.state = state;
+  $("status").textContent = !connected ? "Not connected. Is Jarvis still running?" : {
+    speaking: "Speaking. Press Esc to interrupt.",
+    thinking: "Working on it",
+    awake: "Listening",
+    listening: 'Say "Jarvis", then what you need',
+    off: Recognition ? "Click the circle to turn on the microphone" : "Voice input needs Chrome or Edge. Typing works here.",
+  }[state];
+}
+
+function line(kind, text) {
+  const log = $("log"), p = document.createElement("p");
+  p.className = kind;
+  p.textContent = text;
+  log.append(p);
+  log.scrollTop = log.scrollHeight;
+  return p;
+}
+
+// Talking to the server
+
+const post = (path, body = {}) => fetch("/api/" + path, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-Jarvis-Token": token },
+  body: JSON.stringify(body),
+});
+
+async function send(text) {
+  text = text.trim();
+  if (!text) return;
+  hush();
+  awakeUntil = 0;
+  try {
+    const reply = await post("say", { text });
+    if (reply.status === 409) line("error", "Still busy with the last request. Press Stop to cancel it.");
+    else if (!reply.ok) line("error", "That didn't go through. Reopen Jarvis from its start script.");
+    else line("you", text);
+  } catch {
+    line("error", "Jarvis isn't running.");
+  }
+}
+
+async function listenToServer() {
+  for (;;) {
+    try {
+      const reply = await fetch("/api/events", { headers: { "X-Jarvis-Token": token } });
+      if (reply.status === 403) {
+        line("error", "This page is from an earlier run. Use the window the start script opens.");
+        return;
+      }
+      connected = true;
+      show();
+      const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const lines = (buffer + value).split("\n");
+        buffer = lines.pop();
+        for (const item of lines) if (handle(JSON.parse(item)) === "end") return;
+      }
+    } catch { /* the server went away; try again below */ }
+    connected = working = false;
+    closeApproval();
+    show();
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+}
+
+function handle(event) {
+  switch (event.type) {
+    case "state":
+      working = event.state === "thinking";
+      if (!working) { replyLine = null; followUp(); }
+      break;
+    case "text":
+      replyLine ??= line("jarvis", "");
+      replyLine.textContent += event.text;
+      $("log").scrollTop = $("log").scrollHeight;
+      speakAsItArrives(event.text);
+      break;
+    case "text_end": replyLine = null; speakRest(); break;
+    case "tool": line("tool", event.name.replaceAll("_", " ") + (event.detail ? ": " + event.detail : "")); break;
+    case "note": line("tool", event.text); unspoken = ""; break;
+    case "error": line("error", event.text); unspoken = ""; speak(event.text); break;
+    case "announce": line("jarvis", event.text); speak(event.text); break;
+    case "approval": openApproval(event); break;
+    case "approval_closed": if (approval?.id === event.id) closeApproval(); break;
+    case "replaced":
+      line("error", "Jarvis moved to another tab.");
+      setMic(false); hush(); closeApproval(); connected = false; show();
+      return "end";
+  }
+  show();
+}
+
+// Speaking: sentence by sentence, while the reply is still being written
+
+function speakAsItArrives(text) {
+  unspoken += text;
+  const cut = unspoken.match(/^[\s\S]*[.!?…]["')]?\s+/);
+  if (cut) { speak(cut[0]); unspoken = unspoken.slice(cut[0].length); }
+}
+function speakRest() { speak(unspoken); unspoken = ""; }
+
+function pickVoice() {
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith("en"));
+  return ["Google UK English Male", "Daniel", "Microsoft Ryan", "Microsoft George"]
+    .map(name => voices.find(v => v.name.startsWith(name))).find(Boolean)
+    || voices.find(v => v.lang === "en-GB") || voices[0];
+}
+
+function speak(text) {
+  text = text.trim();
+  if (!text || muted || !window.speechSynthesis) return;
+  const run = speechRun, words = new SpeechSynthesisUtterance(text);
+  const voice = pickVoice();
+  if (voice) words.voice = voice;
+  words.rate = 1.05;
+  words.onend = words.onerror = () => {
+    if (run !== speechRun) return;
+    speaking--;
+    if (!speaking) { followUp(); syncMic(); }
+    show();
+  };
+  speaking++;
+  syncMic();
+  speechSynthesis.speak(words);
+  show();
+}
+
+function hush() {
+  speechRun++;
+  speaking = 0;
+  unspoken = "";
+  window.speechSynthesis?.cancel();
+  syncMic();
+  show();
+}
+
+// Listening. The microphone is off while Jarvis speaks, so it never hears itself.
+
+const recognition = Recognition && new Recognition();
+if (recognition) {
+  recognition.continuous = true;
+  recognition.lang = navigator.language.startsWith("en") ? navigator.language : "en-US";
+  recognition.onstart = () => { micRunning = true; };
+  recognition.onend = () => { micRunning = false; setTimeout(syncMic, 250); };
+  recognition.onerror = event => {
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      line("error", "The browser blocked the microphone. Allow it in the address bar, then click the circle.");
+      setMic(false);
+    }
+  };
+  recognition.onresult = event => {
+    if (speaking || !micOn) return;
+    for (let i = event.resultIndex; i < event.results.length; i++)
+      if (event.results[i].isFinal) heard(event.results[i][0].transcript);
+  };
+}
+
+function syncMic() {
+  if (!recognition) return;
+  const want = micOn && !speaking;
+  if (want && !micRunning) { try { recognition.start(); } catch { /* already starting */ } }
+  if (!want && micRunning) recognition.abort();
+}
+
+function setMic(on) { micOn = on; syncMic(); show(); }
+
+function followUp() {
+  if (micOn && !speaking && !working) wake();
+}
+function wake() {
+  awakeUntil = Date.now() + FOLLOW_UP_MS;
+  show();
+  setTimeout(show, FOLLOW_UP_MS + 50);
+}
+
+function heard(text) {
+  const words = text.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, "").trim();
+  if (approval) {
+    const answer = words.replace(/^(hey )?jarvis /, "");
+    if (/^(confirm|confirmed|yes|yes please|approve)$/.test(answer)) decide(true);
+    else if (/^(cancel|no|no thanks|deny|stop)$/.test(answer)) decide(false);
+    return;
+  }
+  const named = text.match(/\bjarvis\b[\s,.!?]*([\s\S]*)/i);
+  const command = named ? named[1].trim() : Date.now() < awakeUntil ? text.trim() : null;
+  if (command === null) return;
+  if (/^(stop|cancel|never ?mind|quiet)[.!]?$/i.test(command)) return stopAll();
+  if (command) send(command);
+  else wake();
+}
+
+// Approvals
+
+function openApproval(event) {
+  approval = event;
+  $("title").textContent = event.title;
+  $("detail").textContent = event.detail;
+  if (!$("approval").open) $("approval").showModal();
+  $("no").focus();
+  speak(event.title);
+}
+function closeApproval() { approval = null; $("approval").close(); }
+function decide(approved) {
+  if (!approval) return;
+  const { id } = approval;
+  closeApproval();
+  post("approve", { id, approved }).catch(() => {});
+}
+
+function stopAll() { hush(); post("stop").catch(() => {}); }
+
+$("yes").onclick = () => decide(true);
+$("no").onclick = () => decide(false);
+$("approval").addEventListener("cancel", event => { event.preventDefault(); decide(false); });
+$("mic").onclick = () => {
+  if (!recognition) return $("input").focus();
+  setMic(!micOn);
+  if (micOn) wake();
+};
+$("stop").onclick = stopAll;
+$("mute").onclick = () => {
+  muted = !muted;
+  $("mute").textContent = muted ? "Unmute voice" : "Mute voice";
+  $("mute").setAttribute("aria-pressed", muted);
+  if (muted) hush();
+};
+$("reset").onclick = async () => {
+  const reply = await post("reset").catch(() => null);
+  if (reply?.ok) { hush(); $("log").replaceChildren(); }
+  else line("error", "Press Stop first, then start a new chat.");
+};
+$("form").onsubmit = event => {
+  event.preventDefault();
+  send($("input").value);
+  $("input").value = "";
+};
+addEventListener("keydown", event => { if (event.key === "Escape" && !approval) stopAll(); });
+
+show();
+listenToServer();
+</script>
+</body>
+</html>
