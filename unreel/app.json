@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Unreel",
+    "slug": "unreel",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.unreel.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take photos and videos for your stories and posts.",
+        "NSMicrophoneUsageDescription": "Record sound for your stories and voice messages.",
+        "NSPhotoLibraryUsageDescription": "Choose photos and videos for your stories and posts."
+      }
+    },
+    "android": {
+      "package": "com.unreel.app",
+      "permissions": ["CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"]
+    }
+  }
+}
